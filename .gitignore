@@ -6,3 +6,11 @@ out/
 *.log
 .DS_Store
 next-env.d.ts
+
+# Cloudflare
+.open-next/
+.wrangler/
+.dev.vars*
+
+
+.wrangler-dry/
