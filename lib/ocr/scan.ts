@@ -127,11 +127,20 @@ export async function scanImage(input: ScanInput): Promise<ScanOutput> {
     }
   }
 
+  // "Weak" means two things at once: the pass scored badly AND a real share of
+  // its words are guesses. A short receipt can score low on line length while
+  // every word is right, and that should not be called unreadable.
+  const guessShare = (result: OcrResult) =>
+    result.words.length === 0
+      ? 1
+      : result.words.filter((word) => word.confidence < 55).length / result.words.length;
+  let weak = score < 60 && guessShare(best) > 0.25;
+
   // Photographed pages beat Tesseract outright: it has no line detector, so a
   // tilted page with shading arrives as word-shaped noise. PaddleOCR is a
   // detector plus a camera-trained recogniser, so it gets the last word — and
   // its 30 MB only downloads when a scan actually reaches this point.
-  if (score < 60) {
+  if (weak) {
     input.onProgress("engine", "Loading the strong OCR engine", 0.6);
     const paddle = await scanPaddle(input.image, input.onProgress);
     attempts += 1;
@@ -139,6 +148,7 @@ export async function scanImage(input: ScanInput): Promise<ScanOutput> {
     if (paddleScore > score) {
       best = paddle;
       score = paddleScore;
+      weak = paddleScore < 60 && guessShare(paddle) > 0.25;
       const plain = prepare(input.image, {
         scale: 1,
         sharpen: 0,
@@ -176,11 +186,13 @@ export async function scanImage(input: ScanInput): Promise<ScanOutput> {
     inverted,
     attempts,
     pass: best.pass,
-    quality: score >= 60 ? "ok" : "weak",
+    quality: weak ? "weak" : "ok",
     lineHeight: Math.round(medianHeight / previewScale),
     sourceWidth: input.image.naturalWidth,
     sourceHeight: input.image.naturalHeight,
   };
 }
+
+
 
 
