@@ -55,6 +55,41 @@ Waffo pair is set, and checkout also refuses when Google sign-in is missing, bec
 is bound to an account rather than a browser. Both cases answer 503 and the pricing card says
 so in plain English.
 
+## Deployment — Cloudflare Workers
+
+Hosted with the OpenNext adapter on Workers (not Pages): the API routes use `node:crypto`
+and `Buffer`, which need the Workers runtime plus `nodejs_compat`.
+
+Files: `open-next.config.ts` (no R2 cache — every page is static or rendered per request)
+and `wrangler.jsonc` (`main: .open-next/worker.js`, assets on the `ASSETS` binding).
+
+```bash
+npm run cf:build      # next build + OpenNext bundle -> .open-next/
+npx wrangler deploy   # needs `wrangler login` once
+```
+
+Secrets (never committed) must exist on the Worker before sign-in and checkout work:
+
+```bash
+npx wrangler secret put GOOGLE_CLIENT_ID      # then GOOGLE_CLIENT_SECRET, AUTH_SECRET,
+npx wrangler secret put WAFFO_MERCHANT_ID     # WAFFO_STORE_ID, WAFFO_PRODUCT_ID, WAFFO_PRIVATE_KEY
+```
+
+`NEXT_PUBLIC_SITE_URL` is baked in at build time, so build with the production origin:
+`NEXT_PUBLIC_SITE_URL=https://unblurtext.site npm run cf:build`.
+
+Windows note: Wrangler 4 auto-detects an OpenNext project and delegates `deploy` to
+`opennextjs-cloudflare deploy`, which crashes with `ERR_UNSUPPORTED_ESM_URL_SCHEME ... 'c:'`.
+Deploy straight through Wrangler instead:
+
+```powershell
+$env:OPEN_NEXT_DEPLOY="1"; node node_modules\wrangler\bin\wrangler.js deploy
+```
+
+Measured on the first deploy: 42 assets / 33 MB total, largest file 4.5 MB, Worker
+3.98 MB uploaded (858 KB gzip) — inside the Free plan limits (25 MiB per file, 20,000 files,
+3 MB gzip Worker).
+
 ## Accounts and the Pro pass
 
 Reading never asks for an account. Signing in with Google has exactly one job: the Pro pass
