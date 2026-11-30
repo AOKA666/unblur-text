@@ -12,7 +12,7 @@ type TesseractGlobal = {
   ) => Promise<TesseractWorker>;
 };
 
-type TesseractWorker = {
+export type TesseractWorker = {
   recognize: (
     image: HTMLCanvasElement | string,
     options?: Record<string, unknown>,

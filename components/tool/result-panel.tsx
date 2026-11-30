@@ -40,7 +40,7 @@ const bandClasses: Record<string, string> = {
 };
 
 export function ResultPanel({ scan, originalUrl, fileName, pro, left, onReset }: Props) {
-  const { result, previewUrl, width, height, attempts } = scan;
+  const { result, previewUrl, width, height, pass, quality } = scan;
   const [selected, setSelected] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [view, setView] = useState<"clean" | "original">("clean");
@@ -137,7 +137,7 @@ export function ResultPanel({ scan, originalUrl, fileName, pro, left, onReset }:
           </span>
           <span className="truncate text-[13px] font-medium">{fileName || "image"}</span>
           <span className="text-[11px] text-muted">
-            {attempts === 2 ? "two passes" : "one pass"} · {width}×{height}
+            {pass === "detail" ? "detail scan" : pass === "aggressive" ? "contrast pass" : "one pass"} · {width}×{height}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -155,6 +155,14 @@ export function ResultPanel({ scan, originalUrl, fileName, pro, left, onReset }:
           </Button>
         </div>
       </div>
+
+      {quality === "weak" ? (
+        <div className="border-b border-line bg-mark/30 px-4 py-2.5 text-[11.5px] leading-relaxed">
+          <span className="font-medium">Not enough resolution to read this reliably.</span>{" "}
+          Every word below is a guess. Crop one paragraph, or use a shot where the text fills
+          more of the frame — that is what fixed the last attempt for most images.
+        </div>
+      ) : null}
 
       <div className="grid gap-0 md:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]">
         <div className="border-b border-line bg-paper/40 p-3 md:border-b-0 md:border-r">

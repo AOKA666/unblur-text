@@ -16,7 +16,7 @@ export type OcrResult = {
   lines: Line[];
   words: Word[];
   /** Which cleanup pass produced this result. */
-  pass: "standard" | "aggressive";
+  pass: "standard" | "aggressive" | "detail";
 };
 
 export type ConfidenceBand = "solid" | "check" | "guess";

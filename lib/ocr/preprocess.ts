@@ -159,6 +159,103 @@ function adaptiveThreshold(
   }
 }
 
+/** Removes lighting and shadow: subtract a wide box-blurred background, then lift. */
+function flattenBackground(
+  width: number,
+  height: number,
+  data: Uint8ClampedArray,
+  radius: number,
+  gain: number,
+) {
+  const integral = new Float64Array((width + 1) * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let rowSum = 0;
+    for (let x = 0; x < width; x++) {
+      rowSum += data[(y * width + x) * 4];
+      integral[(y + 1) * (width + 1) + (x + 1)] =
+        integral[y * (width + 1) + (x + 1)] + rowSum;
+    }
+  }
+
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.max(0, y - radius);
+    const y1 = Math.min(height - 1, y + radius);
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(width - 1, x + radius);
+      const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+      const total =
+        integral[(y1 + 1) * (width + 1) + (x1 + 1)] -
+        integral[y0 * (width + 1) + (x1 + 1)] -
+        integral[(y1 + 1) * (width + 1) + x0] +
+        integral[y0 * (width + 1) + x0];
+      const i = (y * width + x) * 4;
+      const value = (data[i] - total / area) * gain + 232;
+      const v = value < 0 ? 0 : value > 255 ? 255 : value;
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+    }
+  }
+}
+
+export type DetailTile = {
+  canvas: HTMLCanvasElement;
+  /** Prepared-canvas pixel the tile starts at. */
+  originX: number;
+  originY: number;
+  /** Upscale applied inside the tile: divide tile coordinates by it. */
+  zoom: number;
+};
+
+/**
+ * Cuts one region out of the prepared canvas and blows it up so each glyph gets
+ * enough pixels for the LSTM reader. This is what makes a small photo readable:
+ * scaling the whole page does nothing, scaling a 600 px crop does.
+ */
+export function cutDetailTile(
+  source: HTMLCanvasElement,
+  originX: number,
+  originY: number,
+  tileWidth: number,
+  tileHeight: number,
+  targetWidth: number,
+): DetailTile {
+  const zoom = targetWidth / tileWidth;
+  const canvas = document.createElement("canvas");
+  canvas.width = targetWidth;
+  canvas.height = Math.max(1, Math.round(tileHeight * zoom));
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(
+    source,
+    originX,
+    originY,
+    tileWidth,
+    tileHeight,
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
+
+  const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = frame.data;
+  grayscaleAndContrast(data, 1);
+  flattenBackground(
+    canvas.width,
+    canvas.height,
+    data,
+    Math.max(8, Math.round(canvas.width / 40)),
+    3,
+  );
+  unsharp(canvas.width, canvas.height, data, 0.25);
+  ctx.putImageData(frame, 0, 0);
+
+  return { canvas, originX, originY, zoom };
+}
+
 export function prepare(
   image: HTMLImageElement,
   options: PrepareOptions,
