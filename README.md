@@ -130,6 +130,26 @@ Both scripts need the same proxy env as the server when Google or Waffo is unrea
 The UI marks words in the last two bands and links each one to its box in the image, so the
 guess is visible instead of silently corrected.
 
+### The strong engine (PaddleOCR)
+
+Tesseract has no line detector, so a photographed page arrives as word-shaped noise. When every
+Tesseract pass still scores below 60, `lib/ocr/scan.ts` falls through to `lib/ocr/paddle.ts`:
+PP-OCRv4 detection + recognition ONNX models running in the browser through ONNX Runtime Web's
+wasm backend. Nothing leaves the machine, and the ~30 MB is only downloaded when a scan actually
+reaches that point (`/ocr/*` in `public/`, first run shows "Loading the strong OCR engine").
+
+Two details that cost a day to get right:
+
+- The runtime must be the wasm-only build (`ort.wasm.min.js`), not `ort.min.js` — the default
+  bundle asks for the jsep (WebGPU) artefact and 404s on a static host.
+- CTC decoding indexes the character list directly: class 0 is the blank, classes 1…n are the
+  dictionary in order, and the last class is the space. Offsetting the index by one turns every
+  letter into the neighbouring dictionary entry — 95 % confident Chinese-looking garbage.
+
+A weak result now names its cause: the panel measures the median line height in the upload and
+says e.g. "Each line of text is about 8 px tall in your 859×644 upload; recognisers need roughly
+20 px", instead of leaving the user to guess why the words read like noise.
+
 The result panel ships two payloads from one pass: the text (copy, `.txt`, `.docx` on Pro) and
 the cleaned `.jpg` the reader worked from — resampled and contrast-lifted, never generated. The
 image answers the "make it readable" half of the query; the text is the differentiator, because

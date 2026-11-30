@@ -1,7 +1,7 @@
 // 端到端 + 捕获控制台错误
 import { chromium } from "playwright-core";
 
-const SITE = "https://unblur-text.yanweijie2781.workers.dev";
+const SITE = process.env.SITE ?? "https://unblur-text.yanweijie2781.workers.dev";
 const IMG = String.raw`C:\Users\18441\AppData\Local\Temp\unblur-test\src.webp`;
 
 const browser = await chromium.launch({
@@ -51,3 +51,4 @@ console.log("--- 识别文本（前 18 行）---");
 console.log(text.split("\n").slice(0, 18).join("\n"));
 await page.screenshot({ path: String.raw`scripts\after-detail-scan.png` });
 await browser.close();
+

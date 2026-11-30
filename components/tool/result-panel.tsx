@@ -40,7 +40,8 @@ const bandClasses: Record<string, string> = {
 };
 
 export function ResultPanel({ scan, originalUrl, fileName, pro, left, onReset }: Props) {
-  const { result, previewUrl, width, height, pass, quality } = scan;
+  const { result, previewUrl, width, height, pass, quality, lineHeight, sourceWidth, sourceHeight } =
+    scan;
   const [selected, setSelected] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [view, setView] = useState<"clean" | "original">("clean");
@@ -137,7 +138,14 @@ export function ResultPanel({ scan, originalUrl, fileName, pro, left, onReset }:
           </span>
           <span className="truncate text-[13px] font-medium">{fileName || "image"}</span>
           <span className="text-[11px] text-muted">
-            {pass === "detail" ? "detail scan" : pass === "aggressive" ? "contrast pass" : "one pass"} · {width}×{height}
+            {pass === "paddle"
+            ? "strong engine"
+            : pass === "detail"
+              ? "detail scan"
+              : pass === "aggressive"
+                ? "contrast pass"
+                : "one pass"}{" "}
+          · {width}×{height}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -159,8 +167,14 @@ export function ResultPanel({ scan, originalUrl, fileName, pro, left, onReset }:
       {quality === "weak" ? (
         <div className="border-b border-line bg-mark/30 px-4 py-2.5 text-[11.5px] leading-relaxed">
           <span className="font-medium">Not enough resolution to read this reliably.</span>{" "}
-          Every word below is a guess. Crop one paragraph, or use a shot where the text fills
-          more of the frame — that is what fixed the last attempt for most images.
+          {lineHeight > 0 ? (
+            <>
+              Each line of text is about {lineHeight} px tall in your {sourceWidth}×{sourceHeight}{" "}
+              upload; recognisers need roughly 20 px.{" "}
+            </>
+          ) : null}
+          Crop one paragraph so the text fills the frame, or re-shoot closer — that is what
+          fixes this for most images.
         </div>
       ) : null}
 

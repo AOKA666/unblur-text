@@ -6,6 +6,7 @@ import {
   type EngineProgress,
 } from "@/lib/ocr/engine";
 import { scanDetail } from "@/lib/ocr/detail";
+import { scanPaddle } from "@/lib/ocr/paddle";
 import type { OcrResult } from "@/lib/ocr/types";
 
 export type ScanInput = {
@@ -22,8 +23,12 @@ export type ScanOutput = {
   inverted: boolean;
   attempts: number;
   pass: OcrResult["pass"];
-  /** "weak" means even the best pass only produced guesswork. */
+  // "weak" means even the best pass only produced guesswork.
   quality: "ok" | "weak";
+  /** Measured line height in the upload's own pixels, and the upload size. */
+  lineHeight: number;
+  sourceWidth: number;
+  sourceHeight: number;
 };
 
 const STANDARD: PrepareOptions = {
@@ -122,6 +127,47 @@ export async function scanImage(input: ScanInput): Promise<ScanOutput> {
     }
   }
 
+  // Photographed pages beat Tesseract outright: it has no line detector, so a
+  // tilted page with shading arrives as word-shaped noise. PaddleOCR is a
+  // detector plus a camera-trained recogniser, so it gets the last word — and
+  // its 30 MB only downloads when a scan actually reaches this point.
+  if (score < 60) {
+    input.onProgress("engine", "Loading the strong OCR engine", 0.6);
+    const paddle = await scanPaddle(input.image, input.onProgress);
+    attempts += 1;
+    const paddleScore = trustScore(paddle);
+    if (paddleScore > score) {
+      best = paddle;
+      score = paddleScore;
+      const plain = prepare(input.image, {
+        scale: 1,
+        sharpen: 0,
+        contrast: 1,
+        binarize: false,
+      });
+      preview = plain.canvas;
+      inverted = plain.inverted;
+    }
+  }
+
+  // How tall a text line really is in the upload: the honest way to explain a
+  // weak result, and the number a user can compare against a re-shot photo.
+  const previewScale = preview.width / input.image.naturalWidth || 1;
+  const lineHeights = best.lines
+    .map((line) => {
+      if (line.words.length === 0) return 0;
+      const total = line.words.reduce(
+        (sum, word) => sum + (word.bbox.y1 - word.bbox.y0),
+        0,
+      );
+      return total / line.words.length;
+    })
+    .filter((height) => height > 0)
+    .sort((a, b) => a - b);
+  const medianHeight = lineHeights.length
+    ? lineHeights[Math.floor(lineHeights.length / 2)]
+    : 0;
+
   return {
     result: best,
     previewUrl: preview.toDataURL("image/jpeg", 0.9),
@@ -131,5 +177,10 @@ export async function scanImage(input: ScanInput): Promise<ScanOutput> {
     attempts,
     pass: best.pass,
     quality: score >= 60 ? "ok" : "weak",
+    lineHeight: Math.round(medianHeight / previewScale),
+    sourceWidth: input.image.naturalWidth,
+    sourceHeight: input.image.naturalHeight,
   };
 }
+
+
